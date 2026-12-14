@@ -11,6 +11,8 @@ A lightweight, dependency-free Python terminal app for managing [OpenCode](https
 
 ## What it actually does
 
+Edits the config files in place, preserving comments, formatting, and unrelated keys.
+
 - Full-screen keyboard UI: arrow keys navigate, Enter selects, Esc returns, and model/preset lists are searchable. The full-screen UI has no numeric shortcuts and no "press Enter to continue" screens. A simple line-based fallback is used only in non-TTY sessions.
 - Reads and edits Slim configuration with JSONC support (comments and trailing commas). Edits are positional, so formatting, comments, and unrelated keys survive.
 - Handles direct preset agents, nested `preset.agents` maps, multiple presets, single-parent `extends` chains, root-level `agents` overrides, and resolves/preserves agent-level `inheritModelFrom`.
@@ -18,6 +20,16 @@ A lightweight, dependency-free Python terminal app for managing [OpenCode](https
 - Manages OpenCode providers, custom models, local and remote MCP servers (including enable/disable), and the default model via `opencode.json` / `.jsonc`.
 - Creates a timestamped backup before every write, validates before and after replacement, writes atomically, follows symlinks to their targets, and rolls back on verification failure.
 - Offers `verify` against `opencode models`, `doctor` diagnostics, a catalog refresh, dry-run previews for `set`/`edit`, and restore.
+
+## How writes stay safe
+
+1. **Parse without destroying.** Comments are masked character-for-character (preserving offsets), trailing commas are stripped outside strings, then the document is parsed as JSON — so a JSONC file becomes addressable without being rewritten.
+2. **Write by span.** Each edit replaces only the value's character range, applied right-to-left so earlier offsets stay valid.
+3. **Back up first.** Timestamped `<file>.bak.<stamp>`, mode `0600`, before every write.
+4. **Replace atomically.** Temp file in the same directory, `fsync`, `os.replace`, original permissions preserved, symlinks resolved.
+5. **Verify after.** The file is re-read and re-parsed after writing, and any mismatch rolls back from the backup.
+
+Model IDs are validated against the live `opencode models` registry before being written.
 
 ## Requirements
 
@@ -134,7 +146,7 @@ website/                  Astro + React + Tailwind site
 ## Development
 
 ```sh
-python3 -m unittest discover -s tests -v          # 37 tests
+python3 -m unittest discover -s tests -v          # 50 tests
 
 cd website
 npm ci
@@ -143,7 +155,7 @@ npm run check                                     # astro check, strict TypeScri
 npx tsc --noEmit
 npm run build
 npx playwright install chromium
-npm run test:e2e                                  # 34 tests, desktop + mobile
+npm run test:e2e                                  # 14 specs across desktop + mobile projects
 ```
 
 `npm audit` currently reports 0 vulnerabilities.
